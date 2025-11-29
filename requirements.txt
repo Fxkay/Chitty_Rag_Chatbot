@@ -1,0 +1,14 @@
+streamlit
+langchain
+langchain-community
+langchain-core
+langchain-text-splitters
+langchain-openai
+chromadb
+sentence-transformers
+python-dotenv
+SpeechRecognition
+gTTS
+pyttsx3
+pyaudio
+langdetect

@@ -1,0 +1,234 @@
+# Chatty RAG System 🧠💬
+
+Retrieval-Augmented Generation (RAG) pipeline for Q&A over a **single text file**, with:
+
+- Persistent **Chroma** vector store
+- **Sentence-transformers** embeddings
+- **OpenAI GPT-4o-mini** or **local FLAN-T5** fallback
+- **Conversational memory** + **Multi-Query retriever**
+- Optional **multilingual, voice-enabled chat** (speech-to-text + text-to-speech)
+- Optional **LLM-as-Judge** evaluation of answer quality
+
+The main entry point is the Jupyter notebook:
+
+> `Chatty_Rag_System.ipynb`
+
+---
+
+## 🔧 Tech Stack
+
+- **Language:** Python 3.10+
+- **RAG framework:** LangChain
+- **Vector DB:** ChromaDB
+- **Embeddings:** `sentence-transformers/all-MiniLM-L6-v2`
+- **Cloud LLM (optional):** OpenAI `gpt-4o-mini`
+- **Local fallback LLM:** `google/flan-t5-base` via `transformers`
+- **Audio:**
+  - STT: `speech_recognition` (Google Web Speech API)
+  - TTS: `gTTS` + `IPython.display.Audio`
+
+---
+
+## 📁 Project Layout
+
+.
+├── Chatty_Rag_System.ipynb   # Main notebook with the full pipeline
+└── (generated at runtime)
+    └── ./chroma/             # Persistent Chroma vector store
+
+You can add your own:
+
+- `.env` file for API keys
+- `text/your_text_file.txt` as the knowledge source
+
+---
+
+## ✅ Features in This Notebook
+
+### 1. Document Processing
+
+- Loads a **UTF-8 `.txt` file**
+- Uses `RecursiveCharacterTextSplitter` with:
+  - `chunk_size` ≈ **250–300 characters**
+  - `chunk_overlap` = **50 characters**
+  - Multiple separators: `["\n\n", "\n", ". ", " ", ""]`
+- Each chunk is wrapped in a LangChain `Document` with metadata (`source` filename)
+
+### 2. Vector Database & Retrieval
+
+- **Chroma** is used as a **persistent** local vector database (`./chroma`).
+- Embeddings via `HuggingFaceEmbeddings`:
+  - Model: `sentence-transformers/all-MiniLM-L6-v2`
+  - Normalized embeddings for cosine similarity.
+- Standard similarity retriever:
+  - `k` ≈ 3–5 most relevant chunks.
+
+### 3. LLM Integration
+
+- Environment variable: `OPENAI_API_KEY` (loaded from `.env`).
+- If `OPENAI_API_KEY` is set:
+  - Uses `ChatOpenAI(model="gpt-4o-mini", temperature=0)` as the generator.
+- If **no key** is set:
+  - Falls back to `google/flan-t5-base` via HuggingFace `transformers` pipeline.
+  - Custom `HFText2TextLLM` wrapper to emulate simple text generation.
+
+### 4. Conversational RAG Chain
+
+- System prompt defines a persona called **“Chitty”**:
+  - Introduces itself at the start of a new session.
+  - Refers to the source as **“Relationships”** (never “text file”).
+  - **Grounded answers only**: *“DO NOT MAKE UP ANSWERS”*.
+  - Uses only retrieved context.
+- Components:
+  - `create_history_aware_retriever` for follow-up questions.
+  - `MultiQueryRetriever` to expand the user query into several variants.
+  - `create_stuff_documents_chain` to combine chunks and answer.
+  - `RunnableWithMessageHistory` to store chat history per `session_id`.
+- Output: `conversational_chain` that you call with:
+  conversational_chain.invoke(
+      {"input": "your question"},
+      config={"configurable": {"session_id": "session_123"}}
+  )
+
+### 5. Multilingual, Voice-Enabled Chat (Notebook Mode)
+
+- Language selector:
+  - English (`en`), Spanish (`es`), French (`fr`), German (`de`), Hindi (`hi`)
+- **Speech-to-Text (STT):**
+  - `speech_recognition.Recognizer` + `Microphone`
+  - Google Web Speech API with language codes like `en-US`, `es-ES`, etc.
+- **Text-to-Speech (TTS):**
+  - `gTTS` generates audio in memory.
+  - `IPython.display.Audio` auto-plays responses in the notebook.
+- Main loop:
+  - Lets you press **Enter for voice** or type text manually.
+  - Responds using `conversational_chain` and speaks back in the selected language.
+
+### 6. LLM-as-Judge Evaluation Module
+
+- `evaluation_test_set`:
+  - List of `{question, ground_truth_answer}` pairs.
+- `EVAL_PROMPT_TEMPLATE`:
+  - Asks the LLM to label each answer as **CORRECT** or **INCORRECT**
+  - Uses only the **ground truth** + generated answer.
+- `evaluation_chain`:
+  - Uses the same underlying `generator` (OpenAI or local).
+- `evaluate_pipeline()`:
+  - Iterates over the test set.
+  - Calls the RAG system to generate an answer.
+  - Asks the judge model to rate it.
+  - Prints basic evaluation stats.
+
+> In some workflows, you may choose to **disable** the evaluation cell if you don’t need LLM-as-Judge.
+
+---
+
+## 🚀 Getting Started
+
+### 1. Clone the Repo
+
+git clone https://github.com/<your-username>/<your-repo>.git
+cd <your-repo>
+
+### 2. Create and Activate a Virtual Environment (Recommended)
+
+python -m venv .venv
+source .venv/bin/activate      # Linux / macOS
+# or
+.\.venv\Scriptsctivate       # Windows
+
+### 3. Install Dependencies
+
+Either use the notebook’s direct `pip` commands:
+
+pip install langchain langchain-community langchain-openai chromadb sentence-transformers
+pip install transformers accelerate
+pip install python-dotenv speechrecognition gTTS
+jupyterlab notebook ipykernel  # if you want Jupyter
+
+Or, if you add a `requirements.txt`, you can do:
+
+pip install -r requirements.txt
+
+### 4. Configure Environment Variables
+
+Create a `.env` file at a convenient path, for example:
+
+OPENAI_API_KEY=sk-...
+
+Update the notebook cell that loads the `.env` file, e.g.:
+
+from pathlib import Path
+from dotenv import load_dotenv
+
+env_path = Path("./.env")  # <-- adjust to your actual path
+load_dotenv(dotenv_path=env_path)
+
+### 5. Add Your Source Text File
+
+Update the path to your `.txt` file in the “Load Text Document” cell:
+
+uploaded_path = "./text/relationships.txt"  # <-- your custom file
+
+Make sure the file exists and is UTF-8 encoded.
+
+### 6. Run the Notebook
+
+Launch Jupyter:
+
+jupyter notebook
+# or
+jupyter lab
+
+Open `Chatty_Rag_System.ipynb` and run the cells in order:
+
+1. Install dependencies (you can skip if already installed).
+2. Load API key.
+3. Set constants (Chroma directory, collection name).
+4. Load text document.
+5. Initialize LLM (OpenAI or local).
+6. Chunk + embed + store into Chroma; create retriever.
+7. Build conversational RAG chain.
+8. (Optional) Run **voice + multilingual chat**.
+9. (Optional) Run **evaluation**.
+
+---
+
+## 🔐 Notes & Limitations
+
+- **OpenAI usage is optional.** Without an API key, the system falls back to `google/flan-t5-base` locally, which is slower and may require more RAM.
+- **Multilingual voice chat** depends on:
+  - A working microphone
+  - Internet access (for Google Web Speech & gTTS)
+- **Chroma persistence**:
+  - The `./chroma` folder can be safely deleted if you want to rebuild the vector store from scratch.
+
+---
+
+## 🛣️ Possible Next Steps
+
+Some ideas for extending this notebook into a full project:
+
+- Wrap `conversational_chain` into a **Streamlit** or **FastAPI** app.
+- Add **UI toggles** for:
+  - OpenAI vs local model
+  - Multi-query on/off
+  - Voice input / output on/off
+  - Temperature and max token settings
+- Persist per-user conversational history.
+- Add proper tests around the evaluation pipeline.
+
+---
+
+## 📜 License
+
+Add your preferred license here, for example:
+
+MIT License – © 2025 Your Name
+
+---
+
+## 🙌 Acknowledgements
+
+- Built using **LangChain**, **ChromaDB**, **sentence-transformers**, **transformers**, **gTTS**, and **speech_recognition**.
+- “Chitty” prompt and persona designed for a more engaging, grounded RAG experience.
